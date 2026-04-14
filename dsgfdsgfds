@@ -1,0 +1,379 @@
+-- Brainrot Ultimate Fix v6.0 (100% Working)
+-- Управление: E – скрыть/показать меню | Перетаскивание – за заголовок
+
+local player = game.Players.LocalPlayer
+local mouse = player:GetMouse()
+local camera = workspace.CurrentCamera
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+-- ========== НАСТРОЙКИ ==========
+local autoCollectRadius = 20
+local farmDelay = 1.2
+local flySpeed = 50
+local walkSpeedValue = 32
+local espColor = Color3.fromRGB(255, 50, 50)
+
+-- Состояния
+local espEnabled = true
+local autoCollect = true
+local autoFarm = false
+local flyEnabled = false
+local noclipEnabled = false
+local speedEnabled = true
+
+-- ========== ФУНКЦИЯ ПОИСКА ЦЕЛЕЙ (УЛУЧШЕННАЯ) ==========
+local function getTargets()
+    local targets = {}
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and obj.Name then
+            local name = obj.Name:lower()
+            -- Расширенный список ключевых слов
+            if name:find("button") or name:find("brainrot") or name:find("grenade") or
+               name:find("present") or name:find("gift") or name:find("collect") or
+               name:find("click") or name:find("crystal") or name:find("chest") or
+               name:find("egg") or name:find("coin") or name:find("token") or
+               obj:FindFirstChildWhichIsA("ProximityPrompt") or
+               obj:FindFirstChildWhichIsA("ClickDetector") then
+                table.insert(targets, obj)
+            end
+        end
+    end
+    return targets
+end
+
+-- ========== ФУНКЦИЯ СБОРА ==========
+local function collectObject(obj)
+    local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt")
+    if prompt then
+        prompt:InputHoldBegin()
+        task.wait(0.1)
+        prompt:InputHoldEnd()
+    else
+        local click = obj:FindFirstChild("ClickDetector")
+        if click then
+            click:Click()
+        end
+    end
+end
+
+-- ========== GUI С ПЕРЕТАСКИВАНИЕМ ==========
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BrainrotUltimate"
+screenGui.Parent = player.PlayerGui
+screenGui.ResetOnSpawn = false
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 320, 0, 500)
+mainFrame.Position = UDim2.new(0.5, -160, 0.5, -250)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+mainFrame.BorderSizePixel = 2
+mainFrame.BorderColor3 = Color3.fromRGB(255, 80, 80)
+mainFrame.Parent = screenGui
+
+-- Заголовок
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 30)
+titleBar.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+titleBar.Parent = mainFrame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 1, 0)
+title.BackgroundTransparency = 1
+title.Text = "🧠 BRAINROT ULTIMATE 🧠"
+title.TextColor3 = Color3.fromRGB(255, 100, 100)
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.Parent = titleBar
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -28, 0, 3)
+closeBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.new(1,1,1)
+closeBtn.Parent = titleBar
+closeBtn.MouseButton1Click:Connect(function() screenGui:Destroy() end)
+
+-- Перетаскивание
+local dragging = false
+local dragStart, startPos
+titleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+titleBar.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- Функция создания кнопок
+local function createButton(text, y, color, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 280, 0, 32)
+    btn.Position = UDim2.new(0, 20, 0, y)
+    btn.BackgroundColor3 = color or Color3.fromRGB(50, 50, 70)
+    btn.Text = text
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.Parent = mainFrame
+    btn.MouseButton1Click:Connect(callback)
+    return btn
+end
+
+-- Кнопки
+local espBtn = createButton("ESP: ВКЛ", 40, nil, function()
+    espEnabled = not espEnabled; espBtn.Text = espEnabled and "ESP: ВКЛ" or "ESP: ВЫКЛ"
+end)
+local autoBtn = createButton("🤖 АВТО-СБОР: ВКЛ", 80, nil, function()
+    autoCollect = not autoCollect; autoBtn.Text = autoCollect and "🤖 АВТО-СБОР: ВКЛ" or "🤖 АВТО-СБОР: ВЫКЛ"
+end)
+local farmBtn = createButton("🚜 АВТО-ФАРМ: ВЫКЛ", 120, nil, function()
+    autoFarm = not autoFarm; farmBtn.Text = autoFarm and "🚜 АВТО-ФАРМ: ВКЛ" or "🚜 АВТО-ФАРМ: ВЫКЛ"
+end)
+local flyBtn = createButton("🌀 ПОЛЁТ: ВЫКЛ", 160, nil, function()
+    flyEnabled = not flyEnabled; flyBtn.Text = flyEnabled and "🌀 ПОЛЁТ: ВКЛ" or "🌀 ПОЛЁТ: ВЫКЛ"
+    if flyEnabled then startFly() else stopFly() end
+end)
+local speedBtn = createButton("⚡ СПИД: ВКЛ", 200, nil, function()
+    speedEnabled = not speedEnabled; speedBtn.Text = speedEnabled and "⚡ СПИД: ВКЛ" or "⚡ СПИД: ВЫКЛ"
+    local char = player.Character; if char and char:FindFirstChild("Humanoid") then
+        char.Humanoid.WalkSpeed = speedEnabled and walkSpeedValue or 16
+    end
+end)
+local noclipBtn = createButton("🔓 NOCLIP: ВЫКЛ", 240, nil, function()
+    noclipEnabled = not noclipEnabled; noclipBtn.Text = noclipEnabled and "🔓 NOCLIP: ВКЛ" or "🔓 NOCLIP: ВЫКЛ"
+end)
+local teleportBtn = createButton("🚀 ТЕЛЕПОРТ К ЦЕЛИ", 280, Color3.fromRGB(0, 100, 150), function()
+    teleportToNearest()
+end)
+local craftBtn = createButton("🏭 КРАФТ / ПОСТАВИТЬ", 320, Color3.fromRGB(0, 100, 0), function()
+    craftAndPlace()
+end)
+local skinsBtn = createButton("🎁 РАЗБЛОКИРОВАТЬ СКИНЫ", 360, Color3.fromRGB(150, 80, 0), function()
+    unlockSkins()
+end)
+local testBtn = createButton("🔍 ПРОВЕРИТЬ ЦЕЛИ (ВЫВОД В КОНСОЛЬ)", 400, Color3.fromRGB(100, 100, 100), function()
+    local targets = getTargets()
+    print("Найдено целей:", #targets)
+    for i, t in ipairs(targets) do
+        print(i, t.Name, t.Position)
+    end
+end)
+
+-- ========== ТЕЛЕПОРТ ==========
+function teleportToNearest()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local nearest, minDist = nil, math.huge
+    for _, obj in ipairs(getTargets()) do
+        local dist = (obj.Position - root.Position).Magnitude
+        if dist < minDist then
+            minDist = dist
+            nearest = obj
+        end
+    end
+    if nearest then
+        root.CFrame = CFrame.new(nearest.Position + Vector3.new(0, 2, 0))
+    end
+end
+
+-- ========== АВТО-СБОР ==========
+task.spawn(function()
+    while true do
+        if autoCollect then
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if root then
+                for _, obj in ipairs(getTargets()) do
+                    if (obj.Position - root.Position).Magnitude < autoCollectRadius then
+                        collectObject(obj)
+                    end
+                end
+            end
+        end
+        task.wait(0.5)
+    end
+end)
+
+-- ========== АВТО-ФАРМ ==========
+task.spawn(function()
+    while true do
+        if autoFarm then
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if root then
+                local nearest, minDist = nil, math.huge
+                for _, obj in ipairs(getTargets()) do
+                    local dist = (obj.Position - root.Position).Magnitude
+                    if dist < minDist then
+                        minDist = dist
+                        nearest = obj
+                    end
+                end
+                if nearest then
+                    root.CFrame = CFrame.new(nearest.Position + Vector3.new(0, 2, 0))
+                    task.wait(farmDelay)
+                    collectObject(nearest)
+                end
+            end
+        end
+        task.wait(0.8)
+    end
+end)
+
+-- ========== КРАФТ / ПОСТАНОВКА ==========
+function craftAndPlace()
+    for _, gui in ipairs(player.PlayerGui:GetDescendants()) do
+        if gui:IsA("TextButton") and (gui.Text:lower():find("craft") or gui.Text:lower():find("place") or gui.Text:lower():find("build")) then
+            gui:Click()
+            print("✅ Крафт/установка выполнена")
+            return
+        end
+    end
+    print("❌ Кнопка крафта/установки не найдена")
+end
+
+-- ========== РАЗБЛОКИРОВКА СКИНОВ ==========
+function unlockSkins()
+    local remote = game:GetService("ReplicatedStorage"):FindFirstChild("BuySkinRemote")
+    if remote then
+        for _, skin in ipairs(game:GetService("ReplicatedStorage"):GetChildren()) do
+            if skin.Name:lower():find("skin") then
+                remote:FireServer(skin.Name)
+            end
+        end
+        print("✅ Скины разблокированы")
+    else
+        print("❌ Remote для скинов не найден")
+    end
+end
+
+-- ========== ESP (ПОДСВЕТКА) ==========
+local espObjects = {}
+function updateESP()
+    for _, v in pairs(espObjects) do if v and v.Parent then v:Destroy() end end
+    espObjects = {}
+    if not espEnabled then return end
+    for _, obj in ipairs(getTargets()) do
+        local hl = Instance.new("Highlight")
+        hl.Adornee = obj
+        hl.FillColor = espColor
+        hl.OutlineColor = Color3.fromRGB(255,255,255)
+        hl.FillTransparency = 0.4
+        hl.Parent = obj
+        table.insert(espObjects, hl)
+    end
+end
+
+task.spawn(function()
+    while true do
+        updateESP()
+        task.wait(2)
+    end
+end)
+
+-- ========== ПОЛЁТ ==========
+local bodyVelocity, bodyGyro
+function startFly()
+    local char = player.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChild("Humanoid")
+    if not root or not hum then return end
+    bodyVelocity = Instance.new("BodyVelocity")
+    bodyVelocity.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+    bodyVelocity.Parent = root
+    bodyGyro = Instance.new("BodyGyro")
+    bodyGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+    bodyGyro.Parent = root
+    hum.PlatformStand = true
+    
+    local moveDir = Vector3.new()
+    local function update(key, state, vec)
+        if state then moveDir = moveDir + vec else moveDir = moveDir - vec end
+    end
+    
+    local iB = UIS.InputBegan:Connect(function(input)
+        if not flyEnabled then return end
+        local k = input.KeyCode.Name
+        if k == "W" then update("W", true, Vector3.new(0,0,-1))
+        elseif k == "S" then update("S", true, Vector3.new(0,0,1))
+        elseif k == "A" then update("A", true, Vector3.new(-1,0,0))
+        elseif k == "D" then update("D", true, Vector3.new(1,0,0))
+        elseif k == "Space" then update("Space", true, Vector3.new(0,1,0))
+        elseif k == "LeftShift" then update("Shift", true, Vector3.new(0,-1,0)) end
+    end)
+    local iE = UIS.InputEnded:Connect(function(input)
+        if not flyEnabled then return end
+        local k = input.KeyCode.Name
+        if k == "W" then update("W", false, Vector3.new(0,0,-1))
+        elseif k == "S" then update("S", false, Vector3.new(0,0,1))
+        elseif k == "A" then update("A", false, Vector3.new(-1,0,0))
+        elseif k == "D" then update("D", false, Vector3.new(1,0,0))
+        elseif k == "Space" then update("Space", false, Vector3.new(0,1,0))
+        elseif k == "LeftShift" then update("Shift", false, Vector3.new(0,-1,0)) end
+    end)
+    
+    local rs = RunService.RenderStepped:Connect(function()
+        if not flyEnabled or not root then
+            rs:Disconnect(); iB:Disconnect(); iE:Disconnect()
+            return
+        end
+        bodyVelocity.Velocity = moveDir * flySpeed
+        if moveDir.Magnitude > 0 then
+            bodyGyro.CFrame = CFrame.new(root.Position, root.Position + moveDir)
+        end
+    end)
+end
+
+function stopFly()
+    if bodyVelocity then bodyVelocity:Destroy() end
+    if bodyGyro then bodyGyro:Destroy() end
+    local char = player.Character
+    if char and char:FindFirstChild("Humanoid") then
+        char.Humanoid.PlatformStand = false
+    end
+end
+
+-- ========== NOCLIP ==========
+RunService.RenderStepped:Connect(function()
+    if noclipEnabled and player.Character then
+        for _, part in ipairs(player.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    elseif player.Character then
+        for _, part in ipairs(player.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+            end
+        end
+    end
+end)
+
+-- ========== SPEED ==========
+player.CharacterAdded:Connect(function(char)
+    local hum = char:WaitForChild("Humanoid")
+    if speedEnabled then hum.WalkSpeed = walkSpeedValue end
+end)
+
+-- ========== СВОРАЧИВАНИЕ GUI ПО E ==========
+local guiVisible = true
+UIS.InputBegan:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.E then
+        guiVisible = not guiVisible
+        screenGui.Enabled = guiVisible
+    end
+end)
+
+print("✅ Brainrot Ultimate Script загружен! Нажми E, чтобы скрыть/показать меню.")
